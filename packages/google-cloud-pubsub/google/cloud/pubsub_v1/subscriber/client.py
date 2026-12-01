@@ -44,6 +44,14 @@ class Client(subscriber_client.SubscriberClient):
     Generally, you can instantiate this client with no arguments, and you
     get sensible defaults.
 
+    On subscriptions with exactly-once delivery enabled, use
+    :meth:`~google.cloud.pubsub_v1.subscriber.message.Message.ack_with_response`
+    (rather than fire-and-forget ``ack()``) and wait on ``.result()`` to
+    confirm settlement or handle permanent
+    :class:`~google.cloud.pubsub_v1.subscriber.exceptions.AcknowledgeError`
+    failures; explicitly call ``nack()`` or ``nack_with_response()`` on
+    transient processing failures to release the lease promptly.
+
     Args:
         kwargs: Any additional arguments provided are sent as keyword
             keyword arguments to the underlying
@@ -184,10 +192,27 @@ class Client(subscriber_client.SubscriberClient):
 
         The ``callback`` will be called with an individual
         :class:`google.cloud.pubsub_v1.subscriber.message.Message`. It is the
-        responsibility of the callback to either call ``ack()`` or ``nack()``
-        on the message when it finished processing. If an exception occurs in
-        the callback during processing, the exception is logged and the message
-        is ``nack()`` ed.
+        responsibility of the callback to settle every message:
+
+        - On standard subscriptions, call ``message.ack()`` on success or
+          ``message.nack()`` on failure.
+        - On exactly-once delivery subscriptions, ``message.ack()`` is
+          fire-and-forget and discards server rejections; call
+          ``message.ack_with_response().result()`` and verify
+          :attr:`~google.cloud.pubsub_v1.subscriber.exceptions.AcknowledgeStatus.SUCCESS`
+          before treating the message as settled. Permanent failures raise
+          :class:`~google.cloud.pubsub_v1.subscriber.exceptions.AcknowledgeError`
+          without retrying (``error_code`` is one of ``INVALID_ACK_ID``,
+          ``PERMISSION_DENIED``, ``FAILED_PRECONDITION``, or ``OTHER``).
+        - If a callback catches a transient processing error and returns
+          without calling ``nack()`` or ``nack_with_response()``, the client
+          continues extending the message's lease automatically up to
+          ``flow_control.max_lease_duration`` (default 3,600 seconds / 1 hour),
+          stalling redelivery. Explicitly call ``nack()`` or
+          ``nack_with_response()`` to release the lease immediately.
+        - If an unhandled exception escapes ``callback``, the exception is
+          logged, the message is ``nack()`` ed, and the exception is set on
+          the returned :class:`StreamingPullFuture`.
 
         The ``flow_control`` argument can be used to control the rate of at
         which messages are pulled. The settings are relatively conservative by

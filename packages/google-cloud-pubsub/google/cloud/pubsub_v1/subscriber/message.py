@@ -253,7 +253,7 @@ class Message(object):
         return self._delivery_attempt
 
     def ack(self) -> None:
-        """Acknowledge the given message.
+        """Acknowledge the given message (fire-and-forget).
 
         Acknowledging a message in Pub/Sub means that you are done
         with it, and it will not be delivered to this subscription again.
@@ -262,14 +262,16 @@ class Message(object):
         you receive the message again.
 
         .. warning::
-            Acks in Pub/Sub are best effort. You should always
-            ensure that your processing code is idempotent, as you may
-            receive any given message more than once. If you need strong
-            guarantees about acks and re-deliveres, enable exactly-once
-            delivery on your subscription and use the `ack_with_response`
-            method instead. Exactly once delivery is a preview feature.
+            This method is fire-and-forget: it enqueues the acknowledgment
+            without a response future and silently discards server rejection
+            responses (including expired ack IDs, permission denials, and
+            precondition failures). It cannot confirm settlement on
+            exactly-once delivery subscriptions. To wait for server
+            confirmation and handle acknowledgment failures on exactly-once
+            delivery subscriptions, call :meth:`ack_with_response` and await
+            ``.result()`` instead.
             For more details, see:
-            https://cloud.google.com/pubsub/docs/exactly-once-delivery."
+            https://cloud.google.com/pubsub/docs/exactly-once-delivery.
 
         """
         if self.opentelemetry_data:
@@ -295,7 +297,7 @@ class Message(object):
         )
 
     def ack_with_response(self) -> "futures.Future":
-        """Acknowledge the given message.
+        """Acknowledge the given message and return a future tracking server confirmation.
 
         Acknowledging a message in Pub/Sub means that you are done
         with it, and it will not be delivered to this subscription again.
@@ -304,7 +306,7 @@ class Message(object):
         you receive the message again.
 
         If exactly-once delivery is NOT enabled on the subscription, the
-        future returns immediately with an AcknowledgeStatus.SUCCESS.
+        future returns immediately with ``AcknowledgeStatus.SUCCESS``.
         Since acks in Cloud Pub/Sub are best effort when exactly-once
         delivery is disabled, the message may be re-delivered. Because
         re-deliveries are possible, you should ensure that your processing
@@ -312,26 +314,42 @@ class Message(object):
         once.
 
         If exactly-once delivery is enabled on the subscription, the
-        future returned by this method tracks the state of acknowledgement
-        operation. If the future completes successfully, the message is
-        guaranteed NOT to be re-delivered. Otherwise, the future will
-        contain an exception with more details about the failure and the
-        message may be re-delivered.
+        future returned by this method tracks the server acknowledgment
+        outcome. Call ``future.result()`` and verify it returns
+        ``AcknowledgeStatus.SUCCESS`` before treating the message as settled.
+        Transient server errors are retried automatically, whereas permanent
+        acknowledgment failures fail the future immediately without retrying
+        by raising
+        :class:`~google.cloud.pubsub_v1.subscriber.exceptions.AcknowledgeError`
+        with ``error_code`` set to an
+        :class:`~google.cloud.pubsub_v1.subscriber.exceptions.AcknowledgeStatus`
+        member:
 
-        Exactly once delivery is a preview feature. For more details,
-        see https://cloud.google.com/pubsub/docs/exactly-once-delivery."
+        - ``AcknowledgeStatus.INVALID_ACK_ID``: the message lease expired or
+          the ack ID is invalid; the message was not acknowledged and may be
+          redelivered.
+        - ``AcknowledgeStatus.PERMISSION_DENIED``: the caller lacks permission
+          to acknowledge messages on this subscription.
+        - ``AcknowledgeStatus.FAILED_PRECONDITION``: subscription state
+          prevented acknowledgment.
+        - ``AcknowledgeStatus.OTHER``: another permanent failure (details in
+          ``error.info``).
+
+        For more details, see
+        https://cloud.google.com/pubsub/docs/exactly-once-delivery.
 
         Returns:
             futures.Future: A
             :class:`~google.cloud.pubsub_v1.subscriber.futures.Future`
             instance that conforms to Python Standard library's
             :class:`~concurrent.futures.Future` interface (but not an
-            instance of that class). Call `result()` to get the result
-            of the operation; upon success, a
-            pubsub_v1.subscriber.exceptions.AcknowledgeStatus.SUCCESS
-            will be returned and upon an error, an
-            pubsub_v1.subscriber.exceptions.AcknowledgeError exception
-            will be thrown.
+            instance of that class). Call ``result()`` to wait for the
+            operation outcome: returns
+            ``pubsub_v1.subscriber.exceptions.AcknowledgeStatus.SUCCESS`` on
+            confirmation, or raises
+            ``pubsub_v1.subscriber.exceptions.AcknowledgeError`` (with
+            ``.error_code`` set to an ``AcknowledgeStatus`` value) on
+            permanent failure.
         """
         _ACK_NACK_LOGGER.debug(
             "Called ack for message (id=%s, ack_id=%s, ordering_key=%s, exactly_once=True)",
@@ -475,11 +493,20 @@ class Message(object):
         return future
 
     def nack(self) -> None:
-        """Decline to acknowledge the given message.
+        """Decline to acknowledge the given message (releases lease immediately).
 
-        This will cause the message to be re-delivered to subscribers. Re-deliveries
-        may take place immediately or after a delay, and may arrive at this subscriber
-        or another.
+        Sends a ``ModifyAckDeadline`` with ``ack_deadline_seconds=0`` and drops
+        the message from client lease management so Pub/Sub can re-deliver it
+        promptly (either immediately or after any configured retry delay, to
+        this subscriber or another).
+
+        When a callback handles a transient processing failure and returns
+        normally without calling ``nack()`` (or :meth:`nack_with_response`),
+        the subscriber continues extending the message lease automatically up
+        to ``FlowControl.max_lease_duration`` (default 3,600 seconds / 1 hour),
+        delaying redelivery. Explicitly call ``nack()`` or
+        :meth:`nack_with_response` on handler failure so the message returns
+        to the queue promptly.
         """
         _ACK_NACK_LOGGER.debug(
             "Called nack for message (id=%s, ack_id=%s, ordering_key=%s, exactly_once=%s)",
@@ -505,34 +532,39 @@ class Message(object):
         """Decline to acknowledge the given message, returning the response status via
         a future.
 
-        This will cause the message to be re-delivered to subscribers. Re-deliveries
-        may take place immediately or after a delay, and may arrive at this subscriber
-        or another.
+        Sends a ``ModifyAckDeadline`` with ``ack_deadline_seconds=0`` and drops
+        the message from lease management so it can be re-delivered promptly
+        rather than waiting for ``FlowControl.max_lease_duration`` (default
+        3,600 seconds) to expire. Re-deliveries may take place immediately or
+        after a delay, and may arrive at this subscriber or another.
 
         If exactly-once delivery is NOT enabled on the subscription, the
-        future returns immediately with an AcknowledgeStatus.SUCCESS.
+        future returns immediately with ``AcknowledgeStatus.SUCCESS``.
 
         If exactly-once delivery is enabled on the subscription, the
         future returned by this method tracks the state of the
         nack operation. If the future completes successfully,
-        the future's result will be an AcknowledgeStatus.SUCCESS.
-        Otherwise, the future will contain an exception with more details about
-        the failure.
+        the future's result will be ``AcknowledgeStatus.SUCCESS``.
+        Permanent server failures raise
+        :class:`~google.cloud.pubsub_v1.subscriber.exceptions.AcknowledgeError`
+        with ``error_code`` set to an
+        :class:`~google.cloud.pubsub_v1.subscriber.exceptions.AcknowledgeStatus`
+        value (``INVALID_ACK_ID``, ``PERMISSION_DENIED``,
+        ``FAILED_PRECONDITION``, or ``OTHER``) without retrying.
 
-        Exactly once delivery is a preview feature. For more details,
-        see https://cloud.google.com/pubsub/docs/exactly-once-delivery."
+        For more details, see
+        https://cloud.google.com/pubsub/docs/exactly-once-delivery.
 
         Returns:
             futures.Future: A
             :class:`~google.cloud.pubsub_v1.subscriber.futures.Future`
             instance that conforms to Python Standard library's
             :class:`~concurrent.futures.Future` interface (but not an
-            instance of that class). Call `result()` to get the result
-            of the operation; upon success, a
-            pubsub_v1.subscriber.exceptions.AcknowledgeStatus.SUCCESS
-            will be returned and upon an error, an
-            pubsub_v1.subscriber.exceptions.AcknowledgeError exception
-            will be thrown.
+            instance of that class). Call ``result()`` to get the result
+            of the operation; upon success,
+            ``pubsub_v1.subscriber.exceptions.AcknowledgeStatus.SUCCESS``
+            is returned and upon permanent error,
+            ``pubsub_v1.subscriber.exceptions.AcknowledgeError`` is raised.
 
         """
         if self.opentelemetry_data:

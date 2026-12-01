@@ -12,6 +12,32 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Google Cloud Pub/Sub v1 client library.
+
+Provides :class:`PublisherClient`, :class:`SubscriberClient`, and
+:class:`SchemaServiceClient`.
+
+Exactly-Once Delivery and Message Acknowledgment
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:meth:`~google.cloud.pubsub_v1.subscriber.message.Message.ack` is
+fire-and-forget and discards server acknowledgment errors. On subscriptions
+with exactly-once delivery enabled, call
+:meth:`~google.cloud.pubsub_v1.subscriber.message.Message.ack_with_response`
+and wait on ``.result()`` to confirm
+:attr:`~google.cloud.pubsub_v1.subscriber.exceptions.AcknowledgeStatus.SUCCESS`
+before treating a message as settled. Permanent acknowledgment failures raise
+:class:`~google.cloud.pubsub_v1.subscriber.exceptions.AcknowledgeError`
+immediately without retrying, with ``error_code`` set to an
+:class:`~google.cloud.pubsub_v1.subscriber.exceptions.AcknowledgeStatus` value
+(``INVALID_ACK_ID``, ``PERMISSION_DENIED``, ``FAILED_PRECONDITION``, or
+``OTHER``).
+
+When message processing fails transiently, explicitly call ``message.nack()``
+or ``message.nack_with_response()`` to release the lease immediately for
+redelivery rather than leaving the message unacknowledged.
+"""
+
 from __future__ import absolute_import
 
 from google.cloud.pubsub_v1 import publisher, subscriber, types
