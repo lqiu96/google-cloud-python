@@ -2113,11 +2113,22 @@ class CloudTasksClient(metaclass=CloudTasksClientMeta):
     ) -> pagers.ListTasksPager:
         r"""Lists the tasks in a queue.
 
-        By default, only the
-        [BASIC][google.cloud.tasks.v2.Task.View.BASIC] view is retrieved
-        due to performance considerations;
+        By default, ``response_view`` is
+        [BASIC][google.cloud.tasks.v2.Task.View.BASIC] due to performance
+        considerations, which omits payload bodies for both HTTP targets
+        (``http_request.body``) and App Engine targets
+        (``app_engine_http_request.body``);
         [response_view][google.cloud.tasks.v2.ListTasksRequest.response_view]
         controls the subset of information which is returned.
+
+        Note that the flattened call ``list_tasks(parent=...)`` defaults to
+        ``Task.View.BASIC`` and cannot set ``response_view``. To retrieve
+        payload bodies (such as ``http_request.body``), pass a
+        :class:`~google.cloud.tasks_v2.types.ListTasksRequest` (or ``dict``)
+        via ``request=...`` with ``response_view=Task.View.FULL``, which
+        requires ``cloudtasks.tasks.fullView`` IAM permission (otherwise
+        failing immediately with permanent
+        :exc:`google.api_core.exceptions.PermissionDenied`).
 
         The tasks may be returned in any order. The ordering may change
         at any time.
@@ -2245,9 +2256,22 @@ class CloudTasksClient(metaclass=CloudTasksClientMeta):
     ) -> task.Task:
         r"""Gets a task.
 
+        By default, ``response_view`` is
+        [BASIC][google.cloud.tasks.v2.Task.View.BASIC], which omits payload
+        bodies for both HTTP targets (``http_request.body``) and App Engine
+        targets (``app_engine_http_request.body``). The flattened call
+        ``get_task(name=...)`` always uses ``Task.View.BASIC``; to retrieve
+        payload bodies, pass a
+        :class:`~google.cloud.tasks_v2.types.GetTaskRequest` (or ``dict``)
+        via ``request=...`` with ``response_view=Task.View.FULL`` (requires
+        ``cloudtasks.tasks.fullView`` IAM permission).
+
         After a task is successfully executed or has exhausted its retry
         attempts, the task is deleted. A ``GetTask`` request for a
-        deleted task returns a ``NOT_FOUND`` error.
+        deleted or missing task returns a permanent ``NotFound``
+        (``NOT_FOUND``) error, and requesting ``Task.View.FULL`` without
+        ``cloudtasks.tasks.fullView`` returns a permanent ``PermissionDenied``
+        (``PERMISSION_DENIED``) error; neither error is retried.
 
         .. code-block:: python
 
@@ -2360,6 +2384,22 @@ class CloudTasksClient(metaclass=CloudTasksClientMeta):
         command.
 
         - The maximum task size is 100KB.
+        - **No default retry**: ``create_task`` has no default retry policy
+          (``retry=gapic_v1.method.DEFAULT`` does not retry). Transient
+          :exc:`google.api_core.exceptions.ServiceUnavailable` errors require
+          explicit retry handling. When retrying a named task after
+          ``ServiceUnavailable``, a subsequent attempt may raise
+          :exc:`google.api_core.exceptions.AlreadyExists` if the earlier
+          attempt persisted the task before disconnecting.
+        - **Deduplication and tombstones**: Specifying ``task.name``
+          deduplicates enqueues by raising ``AlreadyExists``. Deleted or
+          completed task names remain tombstoned (typically 1 hour and up to
+          24 hours, or up to 9 days on legacy queues), so rescheduling a
+          deleted task requires a new task ID or omitting ``task.name`` for a
+          server-generated ID.
+        - The returned task defaults to ``Task.View.BASIC`` (omitting
+          ``http_request.body`` and ``app_engine_http_request.body``) unless
+          ``response_view=Task.View.FULL`` is set on ``CreateTaskRequest``.
 
         .. code-block:: python
 
@@ -2422,12 +2462,14 @@ class CloudTasksClient(metaclass=CloudTasksClientMeta):
                 de-duplication. If a task's ID is identical to that of
                 an existing task or a task that was deleted or executed
                 recently then the call will fail with
-                [ALREADY_EXISTS][google.rpc.Code.ALREADY_EXISTS]. The
+                [ALREADY_EXISTS][google.rpc.Code.ALREADY_EXISTS]
+                (:exc:`google.api_core.exceptions.AlreadyExists`). The
                 IDs of deleted tasks are not immediately available for
-                reuse. It can take up to 24 hours (or 9 days if the
-                task's queue was created using a queue.yaml or
-                queue.xml) for the task ID to be released and made
-                available again.
+                reuse because names remain tombstoned (typically 1 hour
+                and up to 24 hours, or 9 days if the task's queue was
+                created using a queue.yaml or queue.xml). To reschedule
+                a deleted task, assign a new task ID or omit
+                ``task.name`` for a server-generated ID.
 
                 Because there is an extra lookup cost to identify
                 duplicate task names, these
@@ -2445,7 +2487,10 @@ class CloudTasksClient(metaclass=CloudTasksClientMeta):
                 on the ``request`` instance; if ``request`` is provided, this
                 should not be set.
             retry (google.api_core.retry.Retry): Designation of what errors, if any,
-                should be retried.
+                should be retried. ``create_task`` has no default retry policy;
+                retrying ``ServiceUnavailable`` on a named task may observe
+                ``AlreadyExists`` if the first attempt succeeded before
+                disconnecting.
             timeout (float): The timeout for this request.
             metadata (Sequence[Tuple[str, Union[str, bytes]]]): Key/value pairs which should be
                 sent along with the request as metadata. Normally, each value must be of type `str`,
@@ -2667,6 +2712,13 @@ class CloudTasksClient(metaclass=CloudTasksClientMeta):
         A task can be deleted if it is scheduled or dispatched.
         A task cannot be deleted if it has executed successfully
         or permanently failed.
+
+        Deleting a named task does not immediately free its task ID for reuse:
+        deleted task names remain tombstoned (typically 1 hour and up to 24
+        hours, or up to 9 days on legacy queues), causing ``create_task`` with
+        the same name to raise :exc:`google.api_core.exceptions.AlreadyExists`.
+        Rescheduling requires a new task ID or omitting ``task.name`` for a
+        server-generated ID.
 
         .. code-block:: python
 

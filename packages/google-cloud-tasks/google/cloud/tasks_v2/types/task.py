@@ -69,6 +69,12 @@ class Task(proto.Message):
             - ``TASK_ID`` can contain only letters ([A-Za-z]), numbers
               ([0-9]), hyphens (-), or underscores (\_). The maximum
               length is 500 characters.
+
+            Explicitly setting ``name`` enables task deduplication (duplicate
+            or recently deleted/executed names fail with ``ALREADY_EXISTS``
+            during the tombstone window, typically 1 hour and up to 24 hours,
+            or up to 9 days on legacy queues). Omit ``name`` or use a fresh
+            task ID when rescheduling a deleted task.
         app_engine_http_request (google.cloud.tasks_v2.types.AppEngineHttpRequest):
             HTTP request that is sent to the App Engine app handler.
 
@@ -185,19 +191,26 @@ class Task(proto.Message):
                 The basic view omits fields which can be large or can
                 contain sensitive data.
 
-                This view does not include the [body in
-                AppEngineHttpRequest][google.cloud.tasks.v2.AppEngineHttpRequest.body].
-                Bodies are desirable to return only when needed, because
-                they can be large and because of the sensitivity of the data
-                that you choose to store in it.
+                This view omits payload bodies for both HTTP targets
+                ([body in HttpRequest][google.cloud.tasks.v2.HttpRequest.body],
+                ``http_request.body``) and App Engine targets
+                ([body in
+                AppEngineHttpRequest][google.cloud.tasks.v2.AppEngineHttpRequest.body],
+                ``app_engine_http_request.body``). Bodies are desirable to
+                return only when needed, because they can be large and because
+                of the sensitivity of the data that you choose to store in
+                them.
             FULL (2):
-                All information is returned.
+                All information is returned, including payload bodies
+                (``http_request.body`` and ``app_engine_http_request.body``).
 
                 Authorization for
                 [FULL][google.cloud.tasks.v2.Task.View.FULL] requires
                 ``cloudtasks.tasks.fullView`` `Google
                 IAM <https://cloud.google.com/iam/>`__ permission on the
-                [Queue][google.cloud.tasks.v2.Queue] resource.
+                [Queue][google.cloud.tasks.v2.Queue] resource; missing this
+                permission fails immediately with permanent
+                ``PERMISSION_DENIED``.
         """
 
         VIEW_UNSPECIFIED = 0

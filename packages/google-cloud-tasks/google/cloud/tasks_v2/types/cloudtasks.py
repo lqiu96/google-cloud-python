@@ -307,17 +307,22 @@ class ListTasksRequest(proto.Message):
             [Task][google.cloud.tasks.v2.Task] will be returned.
 
             By default response_view is
-            [BASIC][google.cloud.tasks.v2.Task.View.BASIC]; not all
-            information is retrieved by default because some data, such
-            as payloads, might be desirable to return only when needed
-            because of its large size or because of the sensitivity of
-            data that it contains.
+            [BASIC][google.cloud.tasks.v2.Task.View.BASIC], which omits
+            payload bodies for both HTTP targets (``http_request.body``)
+            and App Engine targets (``app_engine_http_request.body``);
+            not all information is retrieved by default because some
+            data, such as payloads, might be desirable to return only
+            when needed because of its large size or because of the
+            sensitivity of data that it contains. Set
+            ``response_view=Task.View.FULL`` to retrieve payload bodies.
 
             Authorization for
             [FULL][google.cloud.tasks.v2.Task.View.FULL] requires
             ``cloudtasks.tasks.fullView`` `Google
             IAM <https://cloud.google.com/iam/>`__ permission on the
-            [Task][google.cloud.tasks.v2.Task] resource.
+            [Task][google.cloud.tasks.v2.Task] resource; missing this
+            permission fails immediately with permanent
+            ``PERMISSION_DENIED``.
         page_size (int):
             Maximum page size.
 
@@ -407,17 +412,22 @@ class GetTaskRequest(proto.Message):
             [Task][google.cloud.tasks.v2.Task] will be returned.
 
             By default response_view is
-            [BASIC][google.cloud.tasks.v2.Task.View.BASIC]; not all
-            information is retrieved by default because some data, such
-            as payloads, might be desirable to return only when needed
-            because of its large size or because of the sensitivity of
-            data that it contains.
+            [BASIC][google.cloud.tasks.v2.Task.View.BASIC], which omits
+            payload bodies for both HTTP targets (``http_request.body``)
+            and App Engine targets (``app_engine_http_request.body``);
+            not all information is retrieved by default because some
+            data, such as payloads, might be desirable to return only
+            when needed because of its large size or because of the
+            sensitivity of data that it contains. Set
+            ``response_view=Task.View.FULL`` to retrieve payload bodies.
 
             Authorization for
             [FULL][google.cloud.tasks.v2.Task.View.FULL] requires
             ``cloudtasks.tasks.fullView`` `Google
             IAM <https://cloud.google.com/iam/>`__ permission on the
-            [Task][google.cloud.tasks.v2.Task] resource.
+            [Task][google.cloud.tasks.v2.Task] resource; missing this
+            permission fails immediately with permanent
+            ``PERMISSION_DENIED``.
     """
 
     name: str = proto.Field(
@@ -463,10 +473,12 @@ class CreateTaskRequest(proto.Message):
             task that was deleted or executed recently then the call
             will fail with
             [ALREADY_EXISTS][google.rpc.Code.ALREADY_EXISTS]. The IDs of
-            deleted tasks are not immediately available for reuse. It
-            can take up to 24 hours (or 9 days if the task's queue was
-            created using a queue.yaml or queue.xml) for the task ID to
-            be released and made available again.
+            deleted tasks are not immediately available for reuse
+            because deleted names remain tombstoned (typically 1 hour
+            and up to 24 hours, or 9 days if the task's queue was
+            created using a queue.yaml or queue.xml). Rescheduling a
+            deleted task requires a new task ID or omitting ``task.name``
+            for a server-generated ID.
 
             Because there is an extra lookup cost to identify duplicate
             task names, these
@@ -484,11 +496,13 @@ class CreateTaskRequest(proto.Message):
             [Task][google.cloud.tasks.v2.Task] will be returned.
 
             By default response_view is
-            [BASIC][google.cloud.tasks.v2.Task.View.BASIC]; not all
-            information is retrieved by default because some data, such
-            as payloads, might be desirable to return only when needed
-            because of its large size or because of the sensitivity of
-            data that it contains.
+            [BASIC][google.cloud.tasks.v2.Task.View.BASIC], which omits
+            payload bodies for both HTTP targets (``http_request.body``)
+            and App Engine targets (``app_engine_http_request.body``);
+            not all information is retrieved by default because some
+            data, such as payloads, might be desirable to return only
+            when needed because of its large size or because of the
+            sensitivity of data that it contains.
 
             Authorization for
             [FULL][google.cloud.tasks.v2.Task.View.FULL] requires
@@ -557,6 +571,10 @@ class BatchCreateTasksRequest(proto.Message):
 class DeleteTaskRequest(proto.Message):
     r"""Request message for deleting a task using
     [DeleteTask][google.cloud.tasks.v2.CloudTasks.DeleteTask].
+
+    Deleted task names remain tombstoned (typically 1 hour and up to 24
+    hours, or up to 9 days on legacy queues), so rescheduling requires a
+    new task ID or omitting ``task.name`` for a server-generated ID.
 
     Attributes:
         name (str):

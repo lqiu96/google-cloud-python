@@ -13,6 +13,32 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+"""Google Cloud Tasks v2 client library.
+
+Key behavioral notes for :class:`CloudTasksClient`:
+
+- **Task response views**: ``get_task`` and ``list_tasks`` default
+  ``response_view`` to :attr:`Task.View.BASIC`, which omits payload bodies for
+  both HTTP targets (``http_request.body``) and App Engine targets
+  (``app_engine_http_request.body``). The flattened calls
+  ``get_task(name=...)`` and ``list_tasks(parent=...)`` cannot pass
+  ``response_view`` and therefore default to ``BASIC``; pass a
+  :class:`GetTaskRequest` or :class:`ListTasksRequest` with
+  ``response_view=Task.View.FULL`` (requiring ``cloudtasks.tasks.fullView``
+  IAM permission) to retrieve payload bodies.
+- **Task deduplication and tombstones**: Caller-assigned ``Task.name`` values
+  deduplicate enqueues by raising
+  :exc:`google.api_core.exceptions.AlreadyExists`. Deleted or completed task
+  names remain tombstoned (typically 1 hour and up to 24 hours, or up to 9
+  days on legacy queues), so rescheduling requires a new caller-assigned task
+  name or omitting ``Task.name`` for a server-generated ID.
+- **Retries and permanent errors**: ``create_task`` has no default retry
+  policy in generated clients; retrying transient ``ServiceUnavailable`` on a
+  named task may observe ``AlreadyExists`` if the first attempt succeeded
+  before disconnecting. ``NotFound`` and ``PermissionDenied`` are permanent
+  errors.
+"""
+
 import google.api_core as api_core
 
 from google.cloud.tasks_v2 import gapic_version as package_version

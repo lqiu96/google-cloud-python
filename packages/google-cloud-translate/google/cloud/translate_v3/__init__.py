@@ -13,6 +13,25 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+"""Google Cloud Translation v3 client library.
+
+Key behavioral notes for :meth:`TranslationServiceClient.translate_text`:
+
+- **Default MIME type**: When ``mime_type`` is omitted, input is treated as
+  ``"text/html"``, which escapes characters such as ``'``, ``"``, ``<``, and
+  ``&`` as HTML entities in responses. Set ``mime_type="text/plain"`` for
+  plain text.
+- **Glossaries**: Requests with ``glossary_config`` require a regional
+  ``parent`` matching the glossary's location
+  (``projects/{project}/locations/{location}``, not ``global``), and return
+  glossary-applied results in ``TranslateTextResponse.glossary_translations``
+  rather than ``translations``.
+- **Retries**: ``translate_text`` has no default retry policy in generated
+  clients. Transient ``ServiceUnavailable`` errors require an explicit
+  :class:`google.api_core.retry.Retry`, while ``InvalidArgument`` and
+  ``PermissionDenied`` are permanent errors.
+"""
+
 import google.api_core as api_core
 
 from google.cloud.translate_v3 import gapic_version as package_version

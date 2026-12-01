@@ -792,6 +792,27 @@ class TranslationServiceClient(metaclass=TranslationServiceClientMeta):
     ) -> translation_service.TranslateTextResponse:
         r"""Translates input text and returns translated text.
 
+        Behavioral notes:
+
+        - **MIME type default**: When ``mime_type`` is omitted, the service
+          treats input as ``"text/html"`` and escapes characters such as ``'``,
+          ``"``, ``<``, and ``&`` as HTML entities in the translated output.
+          Set ``mime_type="text/plain"`` for plain text.
+        - **Custom glossaries**: ``glossary_config`` is passed on the
+          ``TranslateTextRequest`` object (via ``request=...``). Glossary
+          requests require a regional ``parent`` matching the glossary's
+          location (``projects/{project}/locations/{location}``, not
+          ``global`` or a bare project path) and return glossary-applied
+          translations in ``response.glossary_translations`` rather than
+          ``response.translations``.
+        - **Retry policy**: This method has no default retry policy
+          (``retry=gapic_v1.method.DEFAULT`` does not retry). Pass an explicit
+          :class:`google.api_core.retry.Retry` to retry transient
+          :exc:`google.api_core.exceptions.ServiceUnavailable` errors.
+          :exc:`google.api_core.exceptions.InvalidArgument` and
+          :exc:`google.api_core.exceptions.PermissionDenied` are permanent
+          errors and should not be retried.
+
         .. code-block:: python
 
             # This snippet has been automatically generated and should be regarded as a
@@ -891,9 +912,12 @@ class TranslationServiceClient(metaclass=TranslationServiceClientMeta):
                 should not be set.
             mime_type (str):
                 Optional. The format of the source
-                text, for example, "text/html",
-                "text/plain". If left blank, the MIME
-                type defaults to "text/html".
+                text, for example, ``"text/html"``,
+                ``"text/plain"``. If left blank, the MIME
+                type defaults to ``"text/html"``, which escapes
+                characters such as ``'``, ``"``, ``<``, and ``&``
+                as HTML entities in responses. Set ``"text/plain"``
+                for plain text.
 
                 This corresponds to the ``mime_type`` field
                 on the ``request`` instance; if ``request`` is provided, this
@@ -911,7 +935,10 @@ class TranslationServiceClient(metaclass=TranslationServiceClientMeta):
                 on the ``request`` instance; if ``request`` is provided, this
                 should not be set.
             retry (google.api_core.retry.Retry): Designation of what errors, if any,
-                should be retried.
+                should be retried. ``translate_text`` has no default retry policy;
+                transient ``ServiceUnavailable`` errors require an explicit
+                ``Retry``, while ``InvalidArgument`` and ``PermissionDenied`` are
+                permanent errors.
             timeout (float): The timeout for this request.
             metadata (Sequence[Tuple[str, Union[str, bytes]]]): Key/value pairs which should be
                 sent along with the request as metadata. Normally, each value must be of type `str`,
@@ -920,6 +947,9 @@ class TranslationServiceClient(metaclass=TranslationServiceClientMeta):
 
         Returns:
             google.cloud.translate_v3.types.TranslateTextResponse:
+                When ``glossary_config`` is set on the request, read
+                ``glossary_translations`` for glossary-applied results;
+                ``translations`` contains un-glossaried output.
 
         """
         # Create or coerce a protobuf request object.

@@ -106,8 +106,11 @@ class TranslateTextRequest(proto.Message):
             text.
         mime_type (str):
             Optional. The format of the source text, for
-            example, "text/html",  "text/plain". If left
-            blank, the MIME type defaults to "text/html".
+            example, ``"text/html"``, ``"text/plain"``. If left
+            blank, the MIME type defaults to ``"text/html"``, which
+            escapes characters such as ``'``, ``"``, ``<``, and ``&``
+            as HTML entities in translated output. Set ``"text/plain"``
+            for plain text.
         source_language_code (str):
             Optional. The ISO-639 language code of the input text if
             known, for example, "en-US" or "sr-Latn". Supported language
@@ -158,10 +161,12 @@ class TranslateTextRequest(proto.Message):
 
             If not provided, the default Google model (NMT) will be used
         glossary_config (google.cloud.translate_v3.types.TranslateTextGlossaryConfig):
-            Optional. Glossary to be applied. The glossary must be
-            within the same region (have the same location-id) as the
-            model, otherwise an INVALID_ARGUMENT (400) error is
-            returned.
+            Optional. Glossary to be applied. ``parent`` must specify
+            the same non-global region (``projects/{project}/locations/{location}``)
+            as the glossary and model, otherwise an ``INVALID_ARGUMENT`` (400)
+            error is returned. When set, glossary-applied results are returned
+            in :attr:`TranslateTextResponse.glossary_translations` rather than
+            :attr:`TranslateTextResponse.translations`.
         transliteration_config (google.cloud.translate_v3.types.TransliterationConfig):
             Optional. Transliteration to be applied.
         labels (MutableMapping[str, str]):
@@ -221,16 +226,25 @@ class TranslateTextRequest(proto.Message):
 
 
 class TranslateTextResponse(proto.Message):
-    r"""
+    r"""Response message for synchronous translation.
+
+    When ``glossary_config`` is provided on the request, read
+    ``glossary_translations`` for glossary-applied results; ``translations``
+    always contains un-glossaried output.
 
     Attributes:
         translations (MutableSequence[google.cloud.translate_v3.types.Translation]):
-            Text translation responses with no glossary applied. This
-            field has the same length as
+            Text translation responses with no glossary applied (even
+            when ``glossary_config`` is set in the request). Use this
+            field when no glossary is requested. This field has the same
+            length as
             [``contents``][google.cloud.translation.v3.TranslateTextRequest.contents].
         glossary_translations (MutableSequence[google.cloud.translate_v3.types.Translation]):
-            Text translation responses if a glossary is provided in the
-            request. This can be the same as
+            Text translation responses with the requested glossary
+            applied. Populated when ``glossary_config`` is provided in
+            the request (read this field rather than ``translations``
+            for glossaried output; empty when no glossary is requested).
+            This can be the same as
             [``translations``][google.cloud.translation.v3.TranslateTextResponse.translations]
             if no terms apply. This field has the same length as
             [``contents``][google.cloud.translation.v3.TranslateTextRequest.contents].
@@ -2518,6 +2532,11 @@ class BatchTranslateDocumentMetadata(proto.Message):
 class TranslateTextGlossaryConfig(proto.Message):
     r"""Configures which glossary is used for a specific target
     language and defines options for applying that glossary.
+
+    ``TranslateTextRequest.parent`` must use the same regional
+    ``location-id`` as ``glossary`` (not ``global``), and glossary-applied
+    results are returned in
+    :attr:`TranslateTextResponse.glossary_translations`.
 
     Attributes:
         glossary (str):
