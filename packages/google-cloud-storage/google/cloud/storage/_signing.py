@@ -127,13 +127,18 @@ _EXPIRATION_TYPES = (int, datetime.datetime, datetime.timedelta)
 def get_expiration_seconds_v4(expiration):
     """Convert 'expiration' to a number of seconds offset from the current time.
 
+    Enforces the V4 signed URL maximum expiration of 7 days (604,800 seconds)
+    locally before any signing request is issued.
+
     :type expiration: Union[Integer, datetime.datetime, datetime.timedelta]
-    :param expiration: Point in time when the signed URL should expire. If
-                       a ``datetime`` instance is passed without an explicit
-                       ``tzinfo`` set,  it will be assumed to be ``UTC``.
+    :param expiration: Point in time when the signed URL should expire, a
+                       ``datetime.timedelta`` duration, or an integer number of
+                       seconds from now. If a ``datetime`` instance is passed
+                       without an explicit ``tzinfo`` set, it will be assumed
+                       to be ``UTC``.
 
     :raises: :exc:`TypeError` when expiration is not a valid type.
-    :raises: :exc:`ValueError` when expiration is too large.
+    :raises: :exc:`ValueError` when expiration exceeds 7 days (604,800 seconds).
     :rtype: Integer
     :returns: seconds in the future when the signed URL will expire
     """
@@ -275,23 +280,29 @@ def generate_signed_url_v2(
 
     .. note::
 
-        Assumes ``credentials`` implements the
-        :class:`google.auth.credentials.Signing` interface. Also assumes
-        ``credentials`` has a ``signer_email`` property which
-        identifies the credentials.
+        Unless both ``service_account_email`` and a refreshed ``access_token``
+        are provided for remote signing via IAM Credentials ``signBlob``,
+        assumes ``credentials`` implements the
+        :class:`google.auth.credentials.Signing` interface and exposes a
+        ``signer_email`` property.
 
     .. note::
 
-        If you are on Google Compute Engine, you can't generate a signed URL.
-        If you'd like to be able to generate a signed URL from GCE, you can use a
-        standard service account from a JSON file rather than a GCE service account.
+        In keyless environments without a local private key file (such as
+        Compute Engine, Cloud Run, or user ADC), supply both
+        ``service_account_email`` and a refreshed ``access_token``, or pass
+        signing credentials such as
+        :class:`google.auth.impersonated_credentials.Credentials`.
 
     See headers [reference](https://cloud.google.com/storage/docs/reference-headers)
     for more details on optional arguments.
 
     :type credentials: :class:`google.auth.credentials.Signing`
-    :param credentials: Credentials object with an associated private key to
-                        sign text.
+    :param credentials: Credentials object with an associated private key (or
+                        IAM-backed :class:`google.auth.credentials.Signing`
+                        implementation) to sign text. Not required to implement
+                        ``Signing`` when both ``service_account_email`` and
+                        ``access_token`` are passed.
 
     :type resource: str
     :param resource: A pointer to a specific resource
@@ -379,9 +390,8 @@ def generate_signed_url_v2(
     elements_to_sign.append(canonical.resource)
     string_to_sign = "\n".join(elements_to_sign)
 
-    # If you are on Google Compute Engine, you can't generate a signed URL.
-    # See https://github.com/googleapis/google-cloud-python/issues/922
-    # Set the right query parameters.
+    # Sign via IAM signBlob when both access_token and service_account_email are provided;
+    # otherwise sign directly via credentials.sign_bytes.
     if access_token and service_account_email:
         signature = _sign_message(
             string_to_sign, access_token, service_account_email, universe_domain
@@ -440,25 +450,33 @@ def generate_signed_url_v4(
 
     .. note::
 
-        Assumes ``credentials`` implements the
-        :class:`google.auth.credentials.Signing` interface. Also assumes
-        ``credentials`` has a ``signer_email`` property which
-        identifies the credentials.
+        V4 signed URLs enforce a maximum expiration of 7 days (604,800
+        seconds), validated locally before signing; exceeding this limit raises
+        :exc:`ValueError` without calling IAM ``signBlob``.
 
     .. note::
 
-        If you are on Google Compute Engine, you can't generate a signed URL.
-        If you'd like to be able to generate a signed URL from GCE,you can use a
-        standard service account from a JSON file rather than a GCE service account.
+        In keyless environments without a local private key file (such as
+        Google Compute Engine, Cloud Run, or user Application Default
+        Credentials), sign remotely via the IAM Credentials ``signBlob`` API by
+        passing both ``service_account_email`` and a refreshed
+        ``access_token``, or by passing ``credentials`` implementing
+        :class:`google.auth.credentials.Signing` (such as
+        :class:`google.auth.impersonated_credentials.Credentials`). When
+        ``service_account_email`` and ``access_token`` are not both provided,
+        ``credentials`` must implement :class:`google.auth.credentials.Signing`
+        and expose ``signer_email`` or :exc:`AttributeError` is raised.
 
     See headers [reference](https://cloud.google.com/storage/docs/reference-headers)
     for more details on optional arguments.
 
     :type credentials: :class:`google.auth.credentials.Signing`
-    :param credentials: Credentials object with an associated private key to
-                        sign text. That credentials must provide signer_email
-                        only if service_account_email and access_token are not
-                        passed.
+    :param credentials: Credentials object implementing
+                        :class:`google.auth.credentials.Signing` (with a local
+                        private key or IAM-backed signer) and ``signer_email``.
+                        Not required to implement ``Signing`` when both
+                        ``service_account_email`` and a refreshed
+                        ``access_token`` are passed.
 
     :type resource: str
     :param resource: A pointer to a specific resource
@@ -466,9 +484,12 @@ def generate_signed_url_v4(
                      Caller should have already URL-encoded the value.
 
     :type expiration: Union[Integer, datetime.datetime, datetime.timedelta]
-    :param expiration: Point in time when the signed URL should expire. If
-                       a ``datetime`` instance is passed without an explicit
-                       ``tzinfo`` set,  it will be assumed to be ``UTC``.
+    :param expiration: Point in time when the signed URL should expire, a
+                       ``datetime.timedelta`` duration, or an integer number of
+                       seconds from now. If a ``datetime`` instance is passed
+                       without an explicit ``tzinfo`` set, it will be assumed
+                       to be ``UTC``. Maximum allowed expiration is 7 days
+                       (604,800 seconds).
 
     :type api_access_endpoint: str
     :param api_access_endpoint: URI base. Defaults to
@@ -476,10 +497,11 @@ def generate_signed_url_v4(
 
     :type method: str
     :param method: The HTTP verb that will be used when requesting the URL.
-                   Defaults to ``'GET'``. If method is ``'RESUMABLE'`` then the
-                   signature will additionally contain the `x-goog-resumable`
-                   header, and the method changed to POST. See the signed URL
-                   docs regarding this flow:
+                   Defaults to ``'GET'`` (use ``'PUT'`` for direct uploads).
+                   If method is ``'RESUMABLE'`` then the signature will
+                   additionally contain the `x-goog-resumable` header, and the
+                   method changed to POST. See the signed URL docs regarding
+                   this flow:
                    https://cloud.google.com/storage/docs/access-control/signed-urls
 
 
@@ -489,7 +511,10 @@ def generate_signed_url_v4(
 
     :type content_type: str
     :param content_type: (Optional) The content type of the object referenced
-                         by ``resource``.
+                         by ``resource``. Added as ``Content-Type`` to
+                         ``X-Goog-SignedHeaders``; callers using the URL (for
+                         example on ``PUT`` uploads) *must* send the matching
+                         ``Content-Type`` header.
 
     :type response_type: str
     :param response_type: (Optional) Content type of responses to requests for
@@ -506,8 +531,9 @@ def generate_signed_url_v4(
 
     :type headers: dict
     :param headers:
-        (Optional) Additional HTTP headers to be included as part of the
-        signed URLs.  See:
+        (Optional) Additional HTTP headers (such as custom ``x-goog-meta-*``
+        extension headers) canonicalized and bound into
+        ``X-Goog-SignedHeaders``. See:
         https://cloud.google.com/storage/docs/xml-api/reference-headers
         Requests using the signed URL *must* pass the specified header
         (name and value) with each request for the URL.
@@ -519,14 +545,24 @@ def generate_signed_url_v4(
         https://cloud.google.com/storage/docs/xml-api/reference-headers#query
 
     :type service_account_email: str
-    :param service_account_email: (Optional) E-mail address of the service account.
+    :param service_account_email: (Optional) E-mail address of the target
+                                  service account for remote IAM ``signBlob``
+                                  signing (paired with a refreshed
+                                  ``access_token``).
 
     :type access_token: str
-    :param access_token: (Optional) Access token for a service account.
+    :param access_token: (Optional) Refreshed OAuth 2.0 access token authorized
+                         to call IAM Credentials ``signBlob`` for
+                         ``service_account_email``.
 
     :raises: :exc:`TypeError` when expiration is not a valid type.
-    :raises: :exc:`AttributeError` if credentials is not an instance
-            of :class:`google.auth.credentials.Signing`.
+    :raises: :exc:`ValueError` when expiration exceeds 7 days (604,800 seconds).
+    :raises: :exc:`AttributeError` if ``service_account_email`` and
+            ``access_token`` are not both provided and ``credentials`` is not
+            an instance of :class:`google.auth.credentials.Signing`.
+    :raises: :exc:`google.auth.exceptions.TransportError` if IAM ``signBlob``
+            returns an error response (permission errors are permanent and not
+            retried).
 
     :rtype: str
     :returns: A signed URL you can use to access the resource
@@ -540,8 +576,8 @@ def generate_signed_url_v4(
         request_timestamp = _request_timestamp
         datestamp = _request_timestamp[:8]
 
-    # If you are on Google Compute Engine, you can't generate a signed URL.
-    # See https://github.com/googleapis/google-cloud-python/issues/922
+    # Use service_account_email + access_token for remote IAM signBlob signing;
+    # otherwise require signing credentials providing signer_email.
     client_email = service_account_email
     if not access_token or not service_account_email:
         ensure_signed_credentials(credentials)
@@ -657,23 +693,28 @@ def _sign_message(
     service_account_email,
     universe_domain=_DEFAULT_UNIVERSE_DOMAIN,
 ):
-    """Signs a message.
+    """Signs a message using the IAM Credentials ``signBlob`` API.
+
+    Non-200 HTTP responses (such as HTTP 403 permission denied) are permanent
+    and non-retryable, raising :exc:`google.auth.exceptions.TransportError`
+    immediately.
 
     :type message: str
     :param message: The message to be signed.
 
     :type access_token: str
-    :param access_token: Access token for a service account.
-
+    :param access_token: Refreshed OAuth 2.0 access token authorized to call
+                         IAM Credentials ``signBlob`` for
+                         ``service_account_email``.
 
     :type service_account_email: str
-    :param service_account_email: E-mail address of the service account.
+    :param service_account_email: E-mail address of the target service account.
 
-    :raises: :exc:`TransportError` if an `access_token` is unauthorized.
+    :raises: :exc:`google.auth.exceptions.TransportError` if ``signBlob``
+             returns a non-200 response (such as HTTP 403 permission denied).
 
     :rtype: str
-    :returns: The signature of the message.
-
+    :returns: The base64-encoded signature of the message.
     """
     message = _helpers._to_bytes(message)
 

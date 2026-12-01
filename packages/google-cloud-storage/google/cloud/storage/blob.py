@@ -476,11 +476,21 @@ class Blob(_PropertyMixin):
 
         .. note::
 
-            If you are on Google Compute Engine, you can't generate a signed
-            URL using GCE service account.
-            If you'd like to be able to generate a signed URL from GCE,
-            you can use a standard service account from a JSON file rather
-            than a GCE service account.
+            Signing defaults to ``version="v2"`` unless ``version="v4"`` is
+            requested explicitly. V4 signed URLs enforce a maximum expiration
+            of 7 days (604,800 seconds), which is validated locally with
+            :exc:`ValueError` before any signing call is made.
+
+            In keyless environments without a local private key file (such as
+            Google Compute Engine, Cloud Run, or user Application Default
+            Credentials), generate signed URLs remotely through the IAM
+            Credentials ``signBlob`` API by supplying both
+            ``service_account_email`` and a refreshed ``access_token``, or by
+            passing ``credentials`` that implement
+            :class:`google.auth.credentials.Signing` (such as
+            :class:`google.auth.impersonated_credentials.Credentials`). Without
+            both ``service_account_email`` and ``access_token``, non-signing
+            credentials raise :exc:`AttributeError`.
 
         If you have a blob that you want to allow access to for a set
         amount of time, you can use this method to generate a URL that
@@ -497,9 +507,13 @@ class Blob(_PropertyMixin):
 
         :type expiration: Union[Integer, datetime.datetime, datetime.timedelta]
         :param expiration:
-            Point in time when the signed URL should expire. If a ``datetime``
-            instance is passed without an explicit ``tzinfo`` set,  it will be
-            assumed to be ``UTC``.
+            Point in time when the signed URL should expire (or a
+            ``datetime.timedelta`` duration; for V4, an ``int`` is interpreted
+            as seconds from now). If a ``datetime`` instance is passed without
+            an explicit ``tzinfo`` set, it will be assumed to be ``UTC``. For
+            ``version="v4"``, the maximum allowed lifetime is 7 days (604,800
+            seconds); longer expirations raise :exc:`ValueError` locally before
+            signing.
 
         :type api_access_endpoint: str
         :param api_access_endpoint: (Optional) URI base, for instance
@@ -507,7 +521,8 @@ class Blob(_PropertyMixin):
             api_endpoint will be used. Incompatible with bucket_bound_hostname.
 
         :type method: str
-        :param method: The HTTP verb that will be used when requesting the URL.
+        :param method: The HTTP verb that will be used when requesting the URL
+            (defaults to ``"GET"``; use ``"PUT"`` for direct object uploads).
 
         :type content_md5: str
         :param content_md5:
@@ -516,7 +531,10 @@ class Blob(_PropertyMixin):
         :type content_type: str
         :param content_type:
             (Optional) The content type of the object referenced by
-            ``resource``.
+            ``resource``. When specified (such as on signed ``PUT`` uploads),
+            ``Content-Type`` is bound into the signed headers and requests
+            using the signed URL *must* send the exact matching
+            ``Content-Type`` header.
 
         :type response_disposition: str
         :param response_disposition:
@@ -537,11 +555,13 @@ class Blob(_PropertyMixin):
 
         :type headers: dict
         :param headers:
-            (Optional) Additional HTTP headers to be included as part of the
-            signed URLs. See:
+            (Optional) Additional HTTP headers (including custom extension
+            headers such as ``x-goog-meta-*``) to canonicalize and bind into
+            the signed URL signature. See:
             https://cloud.google.com/storage/docs/xml-api/reference-headers
             Requests using the signed URL *must* pass the specified header
-            (name and value) with each request for the URL.
+            (name and value) with each request for the URL, or Cloud Storage
+            rejects the request with a signature mismatch.
 
         :type query_parameters: dict
         :param query_parameters:
@@ -559,19 +579,34 @@ class Blob(_PropertyMixin):
             (Optional) The authorization credentials to attach to requests.
             These credentials identify this application to the service.  If
             none are specified, the client will attempt to ascertain the
-            credentials from the environment.
+            credentials from the environment. When ``service_account_email``
+            and ``access_token`` are not both provided, ``credentials`` must
+            implement :class:`google.auth.credentials.Signing` (for example,
+            service account key credentials or
+            :class:`google.auth.impersonated_credentials.Credentials`).
 
         :type version: str
         :param version:
-            (Optional) The version of signed credential to create.  Must be one
-            of 'v2' | 'v4'.
+            (Optional) The version of signed credential to create. Must be one
+            of ``"v2"`` or ``"v4"``. Defaults to ``"v2"`` when omitted; pass
+            ``"v4"`` explicitly for V4 signatures (max expiration 7 days /
+            604,800 seconds).
 
         :type service_account_email: str
         :param service_account_email:
-            (Optional) E-mail address of the service account.
+            (Optional) E-mail address of the target service account used for
+            remote signing via the IAM Credentials ``signBlob`` API. Must be
+            paired with a refreshed ``access_token`` when ``credentials`` do
+            not hold a local private key.
 
         :type access_token: str
-        :param access_token: (Optional) Access token for a service account.
+        :param access_token:
+            (Optional) Refreshed OAuth 2.0 access token authorized to call IAM
+            Credentials ``signBlob`` for ``service_account_email``. When both
+            ``service_account_email`` and ``access_token`` are passed, signing
+            uses IAM ``signBlob`` instead of requiring a local private key.
+            Ensure ambient credentials have been refreshed so their token is
+            populated before passing it here.
 
         :type virtual_hosted_style: bool
         :param virtual_hosted_style:
@@ -592,10 +627,16 @@ class Blob(_PropertyMixin):
             hostname, use this value as the scheme.  ``https`` will work only
             when using a CDN.  Defaults to ``"http"``.
 
-        :raises: :exc:`ValueError` when version is invalid or mutually exclusive arguments are used.
+        :raises: :exc:`ValueError` when ``version`` is invalid, mutually
+                 exclusive arguments are used, or a V4 ``expiration`` exceeds
+                 7 days (604,800 seconds).
         :raises: :exc:`TypeError` when expiration is not a valid type.
-        :raises: :exc:`AttributeError` if credentials is not an instance
-                of :class:`google.auth.credentials.Signing`.
+        :raises: :exc:`AttributeError` if ``service_account_email`` and
+                 ``access_token`` are not both provided and ``credentials`` is
+                 not an instance of :class:`google.auth.credentials.Signing`.
+        :raises: :exc:`google.auth.exceptions.TransportError` if remote signing
+                 via IAM Credentials ``signBlob`` fails (for example HTTP 403
+                 permission denied, which is permanent and non-retryable).
 
         :rtype: str
         :returns: A signed URL you can use to access the resource
@@ -620,9 +661,8 @@ class Blob(_PropertyMixin):
 
         quoted_name = _quote(self.name, safe=b"/~")
 
-        # If you are on Google Compute Engine, you can't generate a signed URL
-        # using GCE service account.
-        # See https://github.com/googleapis/google-auth-library-python/issues/50
+        # Keyless credentials can sign remotely via IAM signBlob when both
+        # service_account_email and a refreshed access_token are provided.
         if virtual_hosted_style:
             api_access_endpoint = _virtual_hosted_style_base_url(
                 api_access_endpoint, self.bucket.name
