@@ -117,6 +117,8 @@ class BigQueryWriteClientMeta(type):
 class BigQueryWriteClient(metaclass=BigQueryWriteClientMeta):
     """BigQuery Write API.
 
+    Finalize PENDING streams before batch_commit_write_streams and check response.stream_errors and commit_time. See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Write API PENDING streams, offsets, and commit validation".
+
     The Write API can be used to write data to BigQuery.
 
     For supplementary information about the Write API, see:
@@ -992,6 +994,8 @@ class BigQueryWriteClient(metaclass=BigQueryWriteClientMeta):
         metadata: Sequence[Tuple[str, Union[str, bytes]]] = (),
     ) -> storage.FinalizeWriteStreamResponse:
         r"""Finalize a write stream so that no new data can be appended to
+
+        Must be called on a PENDING stream before batch_commit_write_streams. See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Write API PENDING streams, offsets, and commit validation".
         the stream. Finalize is not supported on the '\_default' stream.
 
         .. code-block:: python
@@ -1098,6 +1102,8 @@ class BigQueryWriteClient(metaclass=BigQueryWriteClientMeta):
         metadata: Sequence[Tuple[str, Union[str, bytes]]] = (),
     ) -> storage.BatchCommitWriteStreamsResponse:
         r"""Atomically commits a group of ``PENDING`` streams that belong to
+
+        Returns normally even on per-stream commit failure; verify response.stream_errors is empty and commit_time is populated. See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Write API PENDING streams, offsets, and commit validation".
         the same ``parent`` table.
 
         Streams must be finalized before commit and cannot be committed

@@ -13,6 +13,35 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+"""
+BigQuery Storage Write API PENDING streams, offsets, and commit validation
+==========================================================================
+
+BigQuery Storage Write API `PENDING` streams buffer appended rows invisibly until the
+stream is finalized and committed. Closing a write stream client releases only local
+connection resources and does not finalize or commit a `PENDING` stream. Call
+`FinalizeWriteStream` before calling `BatchCommitWriteStreams`, and always inspect the
+commit response: `BatchCommitWriteStreams` returns a normal OK status even when per-stream
+commit errors occur, leaving `commit_time` unset and populating `stream_errors`.
+
+Supply explicit monotonic row offsets (`0, len(batch_0), ...`) when appending to user-created
+`PENDING` streams so retried batches cannot produce duplicate rows. When a transient
+disconnect occurs after the server already persisted a batch, retrying that batch at the same
+offset returns `ALREADY_EXISTS` with `StorageError.OFFSET_ALREADY_EXISTS`, indicating those
+rows are already stored and the caller can advance to subsequent batches. Permanent errors
+such as `PERMISSION_DENIED` are not retryable and fail immediately.
+
+- In `google.cloud.bigquery_storage_v1`, `AppendRowsStream.close()` only closes the local
+  gRPC stream (raising `StreamClosedError` if called when `is_active` is `False`) and does
+  not finalize or commit a `PENDING` stream. Call `BigQueryWriteClient.finalize_write_stream`
+  before `batch_commit_write_streams`, and verify `response.stream_errors` is empty and
+  `commit_time` is populated.
+- `AppendRowsStream` does not automatically retry in-flight `AppendRowsFuture` requests when
+  the stream disconnects with `ServiceUnavailable` (`PermissionDenied` is non-retryable). Set
+  monotonic `AppendRowsRequest.offset` values so retried batches are deduplicated and treat
+  `google.api_core.exceptions.AlreadyExists` (`OFFSET_ALREADY_EXISTS`) as already persisted.
+"""
+
 import google.api_core as api_core
 
 from google.cloud.bigquery_storage_v1 import gapic_version as package_version

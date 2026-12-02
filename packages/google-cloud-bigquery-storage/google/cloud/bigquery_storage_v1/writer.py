@@ -84,7 +84,10 @@ def _process_request_template(
 
 
 class AppendRowsStream(object):
-    """A manager object which can append rows to a stream."""
+    """A manager object which can append rows to a stream.
+
+    Does not auto-retry in-flight AppendRowsFuture calls on ServiceUnavailable and does not finalize or commit PENDING streams on close(). See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Write API PENDING streams, offsets, and commit validation".
+    """
 
     def __init__(
         self,
@@ -146,6 +149,8 @@ class AppendRowsStream(object):
 
     def send(self, request: gapic_types.AppendRowsRequest) -> AppendRowsFuture:
         """Send an append rows request to the open stream. The name of the
+
+        Set monotonic AppendRowsRequest.offset values for PENDING streams; retrying an already-persisted offset raises AlreadyExists (OFFSET_ALREADY_EXISTS). See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Write API PENDING streams, offsets, and commit validation".
         stream is extracted from the first request and cannot be changed.
 
         Args:
@@ -168,6 +173,8 @@ class AppendRowsStream(object):
 
     def close(self, reason: Optional[Exception] = None) -> None:
         """Stop consuming messages and shutdown all helper threads.
+
+        Closes local stream state only (raises StreamClosedError if is_active is False) and never finalizes or commits a PENDING stream. See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Write API PENDING streams, offsets, and commit validation".
 
         This method is idempotent. Additional calls will have no effect.
 
