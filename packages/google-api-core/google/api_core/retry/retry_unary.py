@@ -171,6 +171,9 @@ def retry_target(
 class Retry(_BaseRetry):
     """Exponential retry decorator for unary synchronous RPCs.
 
+    Retries configured transient exceptions while reusing the same per-call metadata and bounding total execution by deadline/timeout.
+    See "Per-call headers, timeouts, and call contexts" in the google.cloud.secretmanager_v1 package documentation.
+
     This class is a decorator used to add retry or polling behavior to an RPC
     call.
 

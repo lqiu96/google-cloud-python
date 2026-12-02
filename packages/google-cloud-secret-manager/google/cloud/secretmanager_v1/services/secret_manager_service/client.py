@@ -123,6 +123,8 @@ class SecretManagerServiceClientMeta(type):
 class SecretManagerServiceClient(metaclass=SecretManagerServiceClientMeta):
     """Secret Manager Service
 
+    See "Per-call headers, timeouts, and call contexts" in the google.cloud.secretmanager_v1 package documentation.
+
     Manages secrets and operations using those secrets. Implements a
     REST model with the following objects:
 
@@ -1634,6 +1636,9 @@ class SecretManagerServiceClient(metaclass=SecretManagerServiceClientMeta):
         metadata: Sequence[Tuple[str, Union[str, bytes]]] = (),
     ) -> service.AccessSecretVersionResponse:
         r"""Accesses a
+
+        Pass a fresh per-call lowercase metadata list and per-call timeout alongside Retry to avoid cross-request header leakage and preserve retry integrity.
+        See "Per-call headers, timeouts, and call contexts" in the google.cloud.secretmanager_v1 package documentation.
         [SecretVersion][google.cloud.secretmanager.v1.SecretVersion].
         This call returns the secret data.
 
