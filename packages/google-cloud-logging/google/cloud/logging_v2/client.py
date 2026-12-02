@@ -233,6 +233,8 @@ class Client(ClientWithProject):
     ):
         """Return a generator of log entry resources.
 
+        Appends a rolling 24-hour timestamp filter unless filter_ contains "timestamp" (case-insensitive), defaults to ascending order unless order_by=DESCENDING is passed, and paginates automatically across all pages unless max_results caps the total count. See the google.cloud.logging_v2 package documentation, "Log entry query filters, ordering, and pagination".
+
         Args:
             resource_names (Sequence[str]): Names of one or more parent resources
                 from which to retrieve log entries:

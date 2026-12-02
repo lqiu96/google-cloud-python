@@ -322,6 +322,8 @@ class Logger(object):
     ):
         """Return a generator of log entry resources.
 
+        Delegates to Client.list_entries with the same 24-hour default timestamp filter, ascending default order, and max_results total-entry cap. See the google.cloud.logging_v2 package documentation, "Log entry query filters, ordering, and pagination".
+
         See
         https://cloud.google.com/logging/docs/reference/v2/rest/v2/entries/list
 

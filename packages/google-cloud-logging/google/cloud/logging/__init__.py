@@ -13,6 +13,29 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+"""
+Log entry query filters, ordering, and pagination
+=================================================
+
+Cloud Logging client libraries restrict log entry list queries to the past 24 hours by
+default whenever the filter string does not already contain the substring `timestamp`
+(case-insensitive). Include an explicit `timestamp` predicate in the filter when querying
+historical entries older than 24 hours or when passing a manual page token across requests.
+
+Log entry list queries return results in ascending timestamp order by default and paginate
+across `next_page_token` (including possible empty intermediate pages while a token is
+present). Request descending order (`timestamp desc`) explicitly when newest entries are
+needed first, and consume every page until pagination finishes. Non-retryable RPC status
+codes such as `PERMISSION_DENIED` fail immediately without retry.
+
+- In `google.cloud.logging_v2`, `Client.list_entries` appends a rolling 24-hour
+  `timestamp>=...` filter whenever `filter_` omits `"timestamp"` (case-insensitive) and
+  defaults to ascending order unless `order_by=DESCENDING` (`"timestamp desc"`) is passed.
+- `page_size` configures per-RPC batch size while the returned generator automatically
+  follows `next_page_token` across all pages; `max_results` caps total returned entries
+  across all pages and truncates remaining pages when set.
+"""
+
 from google.cloud.logging_v2 import ASCENDING, DESCENDING, __version__, handlers, types
 from google.cloud.logging_v2.client import Client
 from google.cloud.logging_v2.entries import (
