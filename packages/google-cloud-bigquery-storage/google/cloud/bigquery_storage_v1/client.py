@@ -41,6 +41,8 @@ VENEER_CLIENT_INFO = gapic_v1.client_info.ClientInfo(
 class BigQueryReadClient(big_query_read.BigQueryReadClient):
     """Client for interacting with BigQuery Storage API.
 
+    High-level client whose read_rows() returns ReadRowsStream with automatic mid-stream ServiceUnavailable offset resumption (unlike services.big_query_read.BigQueryReadClient). See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Read API empty sessions, progress heartbeats, and offset resumption".
+
     The BigQuery storage API can be used to read data stored in BigQuery.
     """
 
@@ -61,6 +63,8 @@ class BigQueryReadClient(big_query_read.BigQueryReadClient):
         arrow_serialization_options=None,
     ):
         """
+
+        Returns a ReadRowsStream that tracks cumulative row_count, skips empty row_count == 0 progress responses in rows(session), and resumes ServiceUnavailable at the next offset. See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Read API empty sessions, progress heartbeats, and offset resumption".
         Reads rows from the table in the format prescribed by the read
         session. Each response contains one or more table rows, up to a
         maximum of 10 MiB per response; read requests which attempt to read

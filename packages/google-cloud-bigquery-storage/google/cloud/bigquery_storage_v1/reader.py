@@ -71,6 +71,8 @@ _PYARROW_REQUIRED = (
 class ReadRowsStream(object):
     """A stream of results from a read rows request.
 
+    Automatically tracks row_count and reconnects at the current offset on transient ServiceUnavailable disconnects; empty row_count == 0 heartbeats do not end the stream. See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Read API empty sessions, progress heartbeats, and offset resumption".
+
     This stream is an iterable of
     :class:`~google.cloud.bigquery_storage_v1.types.ReadRowsResponse`.
     Iterate over it to fetch all row messages.
@@ -271,6 +273,8 @@ class ReadRowsStream(object):
 
     def rows(self, read_session=None):
         """Iterate over all rows in the stream.
+
+        Iterates decoded rows across responses while skipping empty row_count == 0 heartbeats and resuming mid-stream disconnects transparently. See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Read API empty sessions, progress heartbeats, and offset resumption".
 
         This method requires the fastavro library in order to parse row
         messages in avro format.  For arrow format messages, the pyarrow

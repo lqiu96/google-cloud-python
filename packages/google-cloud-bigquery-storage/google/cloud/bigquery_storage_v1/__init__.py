@@ -13,6 +13,34 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+"""
+BigQuery Storage Read API empty sessions, progress heartbeats, and offset resumption
+====================================================================================
+
+BigQuery Storage Read API sessions may return zero streams in `ReadSession.streams` when the
+target table is empty or a `row_restriction` filter matches no rows. Check that the stream
+list is non-empty before indexing into it and return an empty result when no streams are
+present.
+
+While reading a stream with `ReadRows`, the server may emit empty progress responses
+(`row_count == 0` with no serialized row payload); ignore them and continue reading until the
+stream completes rather than stopping early. If a transient disconnect (`UNAVAILABLE` or
+retryable transport reset) interrupts `ReadRows` mid-stream, resume the same stream from the
+exact count of rows already processed (`offset`) so remaining rows are fetched without
+duplicates. Permanent errors such as `PERMISSION_DENIED` and `NOT_FOUND` are not retryable
+and fail immediately.
+
+- In `google.cloud.bigquery_storage_v1`, prefer the high-level `BigQueryReadClient` over the
+  generated `services.big_query_read.BigQueryReadClient`: `BigQueryReadClient.read_rows()`
+  returns a `ReadRowsStream` that tracks cumulative `row_count` and automatically resumes
+  mid-stream `ServiceUnavailable` disconnects at the next `offset`, whereas the generated
+  service client aborts without resuming.
+- Check `if not session.streams:` before indexing `session.streams[0]`, and continue past
+  empty progress messages (`row_count == 0`, which `ReadRowsStream.rows(session)` skips
+  automatically) rather than terminating early; `PermissionDenied` and `NotFound` fail
+  immediately without retry.
+"""
+
 import google.api_core as api_core
 
 from google.cloud.bigquery_storage_v1 import gapic_version as package_version

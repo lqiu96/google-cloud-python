@@ -115,6 +115,8 @@ class BigQueryReadClientMeta(type):
 class BigQueryReadClient(metaclass=BigQueryReadClientMeta):
     """BigQuery Read API.
 
+    Generated GAPIC client without automatic ReadRows resumption; prefer google.cloud.bigquery_storage_v1.BigQueryReadClient for automatic mid-stream ServiceUnavailable offset resumption. See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Read API empty sessions, progress heartbeats, and offset resumption".
+
     The Read API can be used to read data from BigQuery.
     """
 
@@ -651,6 +653,8 @@ class BigQueryReadClient(metaclass=BigQueryReadClientMeta):
         metadata: Sequence[Tuple[str, Union[str, bytes]]] = (),
     ) -> stream.ReadSession:
         r"""Creates a new read session. A read session divides
+
+        May return a ReadSession with an empty streams list when no rows match; PermissionDenied and NotFound fail immediately without retry. See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Read API empty sessions, progress heartbeats, and offset resumption".
         the contents of a BigQuery table into one or more
         streams, which can then be used to read data from the
         table. The read session also specifies properties of the
@@ -808,6 +812,8 @@ class BigQueryReadClient(metaclass=BigQueryReadClientMeta):
         metadata: Sequence[Tuple[str, Union[str, bytes]]] = (),
     ) -> Iterable[storage.ReadRowsResponse]:
         r"""Reads rows from the stream in the format prescribed
+
+        Raw server stream without automatic ServiceUnavailable resumption; prefer google.cloud.bigquery_storage_v1.BigQueryReadClient.read_rows() or track cumulative row_count and resume at offset while skipping row_count == 0 responses. See the google.cloud.bigquery_storage_v1 package documentation, "BigQuery Storage Read API empty sessions, progress heartbeats, and offset resumption".
         by the ReadSession. Each response contains one or more
         table rows, up to a maximum of 128 MB per response; read
         requests which attempt to read individual rows larger
