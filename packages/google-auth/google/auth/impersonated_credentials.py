@@ -549,7 +549,12 @@ class Credentials(
 
 
 class IDTokenCredentials(credentials.CredentialsWithQuotaProject):
-    """Open ID Connect ID Token-based service account credentials."""
+    """Open ID Connect ID Token-based service account credentials.
+
+    Mints audience-scoped ID tokens via IAM generateIdToken for
+    impersonated_credentials.Credentials, enabling local user ADC flows.
+    See "OIDC ID token acquisition, refresh, and verification" in the google.oauth2 package documentation.
+    """
 
     def __init__(
         self,

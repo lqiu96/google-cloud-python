@@ -115,6 +115,10 @@ def verify_token(
 ) -> Mapping[str, Any]:
     """Verifies an ID token and returns the decoded token.
 
+    Note: Does not validate the iss claim, skips aud when audience is None, and
+    expects X.509 PEM certificates unless pyjwt is installed for JWKS endpoints.
+    See "OIDC ID token acquisition, refresh, and verification" in the google.oauth2 package documentation.
+
     Args:
         id_token (Union[str, bytes]): The encoded token.
         request (google.auth.transport.Request): The object used to make
@@ -177,6 +181,9 @@ def verify_token(
 
 def verify_oauth2_token(id_token, request, audience=None, clock_skew_in_seconds=0):
     """Verifies an ID Token issued by Google's OAuth 2.0 authorization server.
+
+    Note: Fetches Google's X.509 certificates (v1/certs) and validates Google
+    issuers; pass audience to enforce the aud claim. See "OIDC ID token acquisition, refresh, and verification" in the google.oauth2 package documentation.
 
     Args:
         id_token (Union[str, bytes]): The encoded token.
@@ -271,6 +278,10 @@ def verify_firebase_token(id_token, request, audience=None, clock_skew_in_second
 
 def fetch_id_token_credentials(audience, request=None, bind_id_token=None):
     """Create the ID Token credentials from the current environment.
+
+    Note: Raises DefaultCredentialsError on authorized_user ADC; fall back to
+    impersonated_credentials.IDTokenCredentials. Returned credentials start with
+    token=None until refresh(request) runs. See "OIDC ID token acquisition, refresh, and verification" in the google.oauth2 package documentation.
 
     This function acquires ID token from the environment in the following order.
     See https://google.aip.dev/auth/4110.
