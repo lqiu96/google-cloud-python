@@ -49,6 +49,9 @@ from google.api_core import timeout as timeouts
 class OperationsClient(object):
     """Client for interacting with long-running operations within a service.
 
+    Use get_operation(name=...) to poll a saved operation across restarts and cancel_operation(name=...) to cancel remote work without retrying FailedPrecondition or MethodNotImplemented.
+    See "Long-running operation resumption and cancellation" in the google.cloud.speech_v2 package documentation.
+
     Args:
         channel (grpc.Channel): The gRPC channel associated with the service
             that implements the ``google.longrunning.operations`` interface.

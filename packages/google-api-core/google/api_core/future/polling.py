@@ -143,6 +143,9 @@ class PollingFuture(base.Future):
     def result(self, timeout=_DEFAULT_VALUE, retry=None, polling=None):
         """Get the result of the operation.
 
+        Timing out stops local waiting without cancelling the remote operation.
+        See "Long-running operation resumption and cancellation" in the google.cloud.speech_v2 package documentation.
+
         This method will poll for operation status periodically, blocking if
         necessary. If you just want to make sure that this method does not block
         for more than X seconds and you do not care about the nitty-gritty of

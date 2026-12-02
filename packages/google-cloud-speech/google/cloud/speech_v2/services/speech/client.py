@@ -123,7 +123,10 @@ class SpeechClientMeta(type):
 
 
 class SpeechClient(metaclass=SpeechClientMeta):
-    """Enables speech transcription and resource management."""
+    """Enables speech transcription and resource management.
+
+    See "Long-running operation resumption and cancellation" in the google.cloud.speech_v2 package documentation.
+    """
 
     # Note: DEFAULT_ENDPOINT is deprecated. Use _DEFAULT_ENDPOINT_TEMPLATE instead.
     DEFAULT_ENDPOINT = "speech.googleapis.com"

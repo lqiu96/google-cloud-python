@@ -13,6 +13,19 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+"""Google Cloud Speech API v2 client library.
+
+Long-running operation resumption and cancellation
+==================================================
+
+Long-running operations return an operation resource name immediately from the initial RPC while work continues asynchronously on Google Cloud. A worker can persist that operation name and resume progress polling in a new process or client instance without starting a duplicate operation.
+
+Client-side wait timeouts and local future or context cancellations stop local waiting or polling only; the remote operation continues executing and billing on Google Cloud. Stopping remote work requires an explicit CancelOperation RPC, and FAILED_PRECONDITION (already completed) or UNIMPLEMENTED (cancellation unsupported) responses are terminal errors that must not be retried.
+
+- `Operation.result(timeout=...)` stops local waiting when the wait limit expires without cancelling remote work; send remote cancellation via `operation.cancel()` or `client.transport.operations_client.cancel_operation(name=...)`, and treat `FailedPrecondition` or `MethodNotImplemented` as terminal non-retryable responses.
+- Resume a saved operation across restarts using `client.transport.operations_client.get_operation(name=...)` or `google.api_core.operation.from_gapic(...)` instead of calling `batch_recognize` again.
+"""
+
 import google.api_core as api_core
 
 from google.cloud.speech_v2 import gapic_version as package_version

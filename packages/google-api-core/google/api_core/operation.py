@@ -50,6 +50,9 @@ from google.api_core.future import polling
 class Operation(polling.PollingFuture):
     """A Future for interacting with a Google API Long-Running Operation.
 
+    result(timeout=...) stops local waiting only; call cancel() for remote cancellation and use from_gapic(...) to resume by saved name.
+    See "Long-running operation resumption and cancellation" in the google.cloud.speech_v2 package documentation.
+
     Args:
         operation (google.longrunning.operations_pb2.Operation): The
             initial operation.
@@ -176,6 +179,9 @@ class Operation(polling.PollingFuture):
 
     def cancel(self):
         """Attempt to cancel the operation.
+
+        Sends a remote CancelOperation RPC; FailedPrecondition and MethodNotImplemented are terminal non-retryable responses.
+        See "Long-running operation resumption and cancellation" in the google.cloud.speech_v2 package documentation.
 
         Returns:
             bool: True if the cancel RPC was made, False if the operation is
