@@ -322,6 +322,10 @@ class Credentials(
     def with_always_use_jwt_access(self, always_use_jwt_access):
         """Create a copy of these credentials with the specified always_use_jwt_access value.
 
+        Note: Setting always_use_jwt_access=True sends self-signed JWTs instead of
+        OAuth 2.0 access tokens, which regional endpoints may reject with HTTP 401.
+        See "Credential scoping, token caching, and refresh lifecycle" in the google.auth package documentation.
+
         Args:
             always_use_jwt_access (bool): Whether always use self signed JWT or not.
 

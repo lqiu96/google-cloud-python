@@ -428,6 +428,9 @@ class _MutualTlsOffloadAdapter(requests.adapters.HTTPAdapter):
 class AuthorizedSession(requests.Session):
     """A Requests Session class with credentials.
 
+    Fetches and caches tokens lazily on request, rejects expired static credentials locally before sending a request, and automatically refreshes and retries on HTTP 401 responses.
+    See "Credential scoping, token caching, and refresh lifecycle" in the google.auth package documentation.
+
     This class is used to perform requests to API endpoints that require
     authorization::
 

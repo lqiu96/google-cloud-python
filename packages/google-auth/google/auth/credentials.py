@@ -732,6 +732,9 @@ class Scoped(ReadOnlyScoped):
 def with_scopes_if_required(credentials, scopes, default_scopes=None):
     """Creates a copy of the credentials with scopes if scoping is required.
 
+    Note: Safe for both service account and authorized_user credentials without
+    raising AttributeError on unscoped user credentials. See "Credential scoping, token caching, and refresh lifecycle" in the google.auth package documentation.
+
     This helper function is useful when you do not know (or care to know) the
     specific type of credentials you are using (such as when you use
     :func:`google.auth.default`). This function will call

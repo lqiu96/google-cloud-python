@@ -270,6 +270,11 @@ class Credentials(
     def refresh_handler(self):
         """Returns the refresh handler if available.
 
+        Note: Provide refresh_handler returning (token, naive_utc_expiry) for
+        refreshable external tokens; without refresh_token or refresh_handler,
+        expired static tokens raise RefreshError locally before sending a request.
+        See "Credential scoping, token caching, and refresh lifecycle" in the google.auth package documentation.
+
         Returns:
            Optional[Callable[[google.auth.transport.Request, Sequence[str]], [str, datetime]]]:
                The current refresh handler.

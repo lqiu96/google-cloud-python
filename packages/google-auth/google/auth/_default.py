@@ -598,6 +598,9 @@ def default(
 ) -> tuple["google.auth.credentials.Credentials", Optional[str]]:
     """Gets the default credentials for the current environment.
 
+    Note: Pass scopes= here or use google.auth.credentials.with_scopes_if_required
+    so authorized_user credentials do not fail on missing with_scopes(). See "Credential scoping, token caching, and refresh lifecycle" in the google.auth package documentation.
+
     `Application Default Credentials`_ provides an easy way to obtain
     credentials to call Google APIs for server-to-server or local applications.
     This function acquires credentials from the environment in the following
