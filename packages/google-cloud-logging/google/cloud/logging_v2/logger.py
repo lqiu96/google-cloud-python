@@ -204,6 +204,8 @@ class Logger(object):
     def log_struct(self, info, *, client=None, **kw):
         """Logs a dictionary message.
 
+        Sends a structured log entry synchronously via WriteLogEntries and raises GoogleAPICallError (such as PermissionDenied) immediately on failure. See the google.cloud.logging_v2 package documentation, "Asynchronous buffering, flushing on exit, and synchronous writes".
+
         See
         https://cloud.google.com/logging/docs/reference/v2/rest/v2/entries/write
 

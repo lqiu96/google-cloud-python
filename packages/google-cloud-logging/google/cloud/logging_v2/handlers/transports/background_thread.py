@@ -282,7 +282,10 @@ class _Worker(object):
 
 
 class BackgroundThreadTransport(Transport):
-    """Asynchronous transport that uses a background thread."""
+    """Asynchronous transport that uses a background thread.
+
+    Enqueues records asynchronously on a daemon thread and logs commit exceptions internally without raising them to the caller; call flush() or close() before shutdown. See the google.cloud.logging_v2 package documentation, "Asynchronous buffering, flushing on exit, and synchronous writes".
+    """
 
     def __init__(
         self,

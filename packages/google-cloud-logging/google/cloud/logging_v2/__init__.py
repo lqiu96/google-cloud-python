@@ -15,6 +15,29 @@
 #
 from __future__ import absolute_import
 
+"""
+Asynchronous buffering, flushing on exit, and synchronous writes
+================================================================
+
+Cloud Logging client libraries buffer asynchronous log writes in memory and dispatch them
+in background batches. Unflushed entries are lost when a short-lived process exits unless
+the logger, handler, or client is flushed or closed before shutdown.
+
+Asynchronous writes return before the `WriteLogEntries` RPC completes and report delivery
+failures asynchronously rather than returning them to the caller. Use the synchronous write
+path for entries that must reach the backend before the call returns and must surface
+non-retryable RPC errors such as `PERMISSION_DENIED` immediately without retry.
+
+- In `google.cloud.logging_v2`, `CloudLoggingHandler` defaults to `BackgroundThreadTransport`,
+  which enqueues records on a daemon thread that drops unsent entries on exit unless
+  `handler.flush()`, `handler.close()`, or `client.close()` runs, and logs RPC failures
+  internally rather than raising them to the caller.
+- Calling `Logger.log_struct` / `Logger.log_text` directly or configuring
+  `CloudLoggingHandler(..., transport=SyncTransport)` sends each entry synchronously and
+  raises non-retryable `GoogleAPICallError` exceptions such as `PermissionDenied`
+  immediately without retry.
+"""
+
 import google.api_core as api_core
 
 from google.cloud.logging_v2 import gapic_version as package_version

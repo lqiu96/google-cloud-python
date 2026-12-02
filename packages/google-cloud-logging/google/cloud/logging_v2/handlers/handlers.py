@@ -124,6 +124,8 @@ class CloudLoggingFilter(logging.Filter):
 class CloudLoggingHandler(logging.StreamHandler):
     """Handler that directly makes Cloud Logging API calls.
 
+    Defaults to BackgroundThreadTransport, which buffers records on a daemon thread and swallows RPC errors internally; call flush()/close() before exit or use SyncTransport or Logger.log_struct/log_text for synchronous delivery and exception propagation. See the google.cloud.logging_v2 package documentation, "Asynchronous buffering, flushing on exit, and synchronous writes".
+
     This is a Python standard ``logging`` handler using that can be used to
     route Python standard logging messages directly to the Stackdriver
     Logging API.
@@ -235,6 +237,8 @@ class CloudLoggingHandler(logging.StreamHandler):
     def flush(self):
         """Forces the Transport object to submit any pending log records.
 
+        Waits for queued BackgroundThreadTransport batches to finish submitting before process exit. See the google.cloud.logging_v2 package documentation, "Asynchronous buffering, flushing on exit, and synchronous writes".
+
         For SyncTransport, this is a no-op.
         """
         super(CloudLoggingHandler, self).flush()
@@ -242,7 +246,10 @@ class CloudLoggingHandler(logging.StreamHandler):
             self.transport.flush()
 
     def close(self):
-        """Closes the log handler and cleans up all Transport objects used."""
+        """Closes the log handler and cleans up all Transport objects used.
+
+        Drains and stops the underlying transport worker thread so buffered entries are sent before exit. See the google.cloud.logging_v2 package documentation, "Asynchronous buffering, flushing on exit, and synchronous writes".
+        """
         if self._transport_open:
             self.transport.close()
             self.transport = None

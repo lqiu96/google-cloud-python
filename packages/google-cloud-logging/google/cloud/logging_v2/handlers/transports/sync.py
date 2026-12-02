@@ -25,6 +25,8 @@ from google.cloud.logging_v2.logger import _GLOBAL_RESOURCE
 class SyncTransport(Transport):
     """Basic sychronous transport.
 
+    Sends each log record synchronously via Logger.log, blocking until the WriteLogEntries RPC finishes and propagating RPC exceptions immediately. See the google.cloud.logging_v2 package documentation, "Asynchronous buffering, flushing on exit, and synchronous writes".
+
     Uses this library's Logging client to directly make the API call.
     """
 
